@@ -37,12 +37,17 @@ DATE_RE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
 
 def fetch_text(url):
     """拉一个 txt；429/5xx/网络异常时重试最多 5 次。
-    优先用 Retry-After，否则退避 60s→120s→180s→300s；每次先 http、失败再试 https。"""
+    优先用 Retry-After，否则退避 60s→120s→180s→300s；每次先 http、失败再试 https。
+    2026-12-11 实测：17500 对简陋 UA（裸 Mozilla/5.0、curl 默认）直接 429，
+    完整 Chrome UA 才 200，与是不是服务器 IP 无关；故此处必须发完整浏览器 UA。"""
     last_exc = None
     for attempt in range(5):
         for try_url in (url, url.replace('http://', 'https://', 1)):
             try:
-                req = urllib.request.Request(try_url, headers={'User-Agent': 'Mozilla/5.0'})
+                req = urllib.request.Request(try_url, headers={
+                    'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+                    'Referer': 'https://www.17500.cn/',
+                })
                 with urllib.request.urlopen(req, timeout=30) as r:
                     return r.read().decode('utf-8', errors='replace')
             except urllib.error.HTTPError as e:

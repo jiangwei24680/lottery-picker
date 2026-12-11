@@ -93,7 +93,12 @@ async function fetchText(url) {
   for (let attempt = 0; attempt < 3; attempt++) {
     for (const u of [url, url.replace('http://', 'https://')]) {
       try {
-        const res = await fetch(u, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+        // 2026-12-11 实测：17500 对简陋 UA（裸 Mozilla/5.0）直接 429，完整 Chrome UA 才 200；
+        // 与是不是服务器 IP 无关，必须发完整浏览器 UA，否则本函数永远 502。
+        const res = await fetch(u, { headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36',
+          'Referer': 'https://www.17500.cn/',
+        } });
         if (res.ok) return await res.text();
         lastErr = new Error('HTTP ' + res.status + ': ' + u);
         if (res.status === 429 || res.status >= 500) break;
