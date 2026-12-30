@@ -50,6 +50,7 @@ h2{font-size:16px;margin-bottom:10px}
 .calcInputs input:focus{outline:none;border-color:#e60012}
 .calcPlus{font-size:16px;color:#999}
 .calcRes{margin-top:12px;font-size:15px;line-height:1.7}
+.cost{font-size:12px;color:#888;white-space:nowrap;padding-top:8px}
 .prizebtn{border:1px solid #e60012;background:#fff;color:#e60012;border-radius:8px;padding:6px 8px;font-size:12px;cursor:pointer;height:32px;flex:none}
 #prizeCard select{padding:7px 10px;border-radius:8px;border:1px solid #ddd;font-size:14px;background:#fff;max-width:100%}
 .foot{font-size:12px;color:#999;text-align:center;line-height:1.8;margin-top:6px}
@@ -73,8 +74,11 @@ h2{font-size:16px;margin-bottom:10px}
 <p class="rule" id="rule"></p>
 <div class="seg" id="countSeg"><span>注数</span>
 <button data-n="1">1注</button><button data-n="5" class="on">5注</button><button data-n="10">10注</button>
-<span id="kl8wrap" style="display:none">选几个
-<select id="kl8count"><option value="1">选1</option><option value="2">选2</option><option value="3">选3</option><option value="4">选4</option><option value="5">选5</option><option value="6">选6</option><option value="7">选7</option><option value="8">选8</option><option value="9">选9</option><option value="10" selected>选10</option></select></span>
+<span id="ssqwrap">红球个数 <select id="ssqRed"></select> 蓝球个数 <select id="ssqBlue"></select></span>
+<span id="dltwrap" style="display:none">前区个数 <select id="dltFront"></select> 后区个数 <select id="dltBack"></select></span>
+<span id="kl8wrap" style="display:none">玩法
+<select id="kl8count"><option value="1">选1</option><option value="2">选2</option><option value="3">选3</option><option value="4">选4</option><option value="5">选5</option><option value="6">选6</option><option value="7">选7</option><option value="8">选8</option><option value="9">选9</option><option value="10" selected>选10</option></select>
+号码个数 <select id="kl8pick"></select></span>
 </div>
 <button class="btn" id="gen">🎲 生成号码</button>
 <div class="pick" id="pick"></div>
@@ -124,6 +128,17 @@ const META = {
   pl5: {digit: true, rule: '万、千、百、十、个位各 1 个数字（0–9，可重复），每天开奖', pools: [[0,9,5,'green',1]], statPools: [[0,9,'数字',3,'main']]}
 };
 let cur = 'ssq', nSets = 5, lastSets = [];
+function fillSel(id, lo, hi, def){ const el=document.getElementById(id); let h=''; for(let i=lo;i<=hi;i++) h+='<option value="'+i+'"'+(i===def?' selected':'')+'>'+i+'</option>'; el.innerHTML=h; }
+fillSel('ssqRed',6,15,6); fillSel('ssqBlue',1,8,1); fillSel('dltFront',5,12,5); fillSel('dltBack',2,6,2); fillSel('kl8pick',1,15,10);
+function comb(n,k){ if(k<0||k>n) return 0; k=Math.min(k,n-k); let r=1; for(let i=1;i<=k;i++) r=r*(n-k+i)/i; return Math.round(r); }
+function compoundInfo(key,set){
+  if(key==='ssq'){ const notes=comb(set[0].length,6)*comb(set[1].length,1); return {notes:notes,cost:notes*2,label:'红'+set[0].length+'蓝'+set[1].length+'复式'}; }
+  if(key==='dlt'){ const notes=comb(set[0].length,5)*comb(set[1].length,2); return {notes:notes,cost:notes*2,label:'前'+set[0].length+'后'+set[1].length+'复式'}; }
+  if(key==='kl8'){ const pp=parseInt(document.getElementById('kl8count').value,10); const notes=comb(set[0].length,pp); return {notes:notes,cost:notes*2,label:'选'+pp+(set[0].length>pp?'复式':'')}; }
+  return {notes:1,cost:2,label:''};
+}
+const KL8_PRIZES={1:{1:4.5},2:{2:19},3:{3:52,2:3},4:{4:93,3:5,2:3},5:{5:1000,4:20,3:3},6:{6:2880,5:30,4:10,3:3},7:{7:8500,6:300,5:30,4:4,0:2},8:{8:50000,7:800,6:80,5:10,4:3,0:2},9:{9:250000,8:2000,7:225,6:22,5:5,4:3,0:2},10:{10:null,9:8000,8:720,7:80,6:5,5:3,0:2}};
+const CN_NUM=['零','一','二','三','四','五','六','七','八','九','十'];
 const $ = id => document.getElementById(id);
 const pad = n => (n < 10 ? '0' + n : '' + n);
 function rnd(n){ const a = new Uint32Array(1); crypto.getRandomValues(a); return a[0] % n; }
@@ -142,7 +157,9 @@ function setText(set){
 function gen(){
   const m = META[cur];
   const pools = m.pools.map(p => p.slice());
-  if (cur === 'kl8') pools[0][2] = parseInt($('kl8count').value, 10);
+  if (cur === 'kl8') pools[0][2] = Math.max(parseInt($('kl8count').value,10), parseInt($('kl8pick').value,10));
+  if (cur === 'ssq'){ pools[0][2]=parseInt($('ssqRed').value,10); pools[1][2]=parseInt($('ssqBlue').value,10); }
+  if (cur === 'dlt'){ pools[0][2]=parseInt($('dltFront').value,10); pools[1][2]=parseInt($('dltBack').value,10); }
   const pickEl = $('pick'); let html = ''; const texts = [];
   lastSets = [];
   for (let i = 0; i < nSets; i++){
@@ -155,14 +172,14 @@ function gen(){
     const txt = setText(set); texts.push(txt); lastSets.push(set);
     let balls = '';
     set.forEach((nums, pi) => nums.forEach(n => balls += ball(n, pools[pi][3], false, pi === 0 && !!m.digit)));
-    html += '<div class="row"><span class="idx">' + (i+1) + '</span><div class="balls">' + balls + '</div><button class="copy" data-t="' + txt.replace(/"/g,'') + '">复制</button>' + (PRIZE_TIERS[cur] ? '<button class="prizebtn" data-i="' + i + '">算奖金</button>' : '') + '</div>';
+    const ci=compoundInfo(cur,set); html += '<div class="row"><span class="idx">' + (i+1) + '</span><div class="balls">' + balls + '</div><span class="cost">' + (ci.label?ci.label+' ':'') + ci.notes + '注 ' + ci.cost + '元</span><button class="copy" data-t="' + txt.replace(/"/g,'') + '">复制</button>' + (PRIZE_TIERS[cur] ? '<button class="prizebtn" data-i="' + i + '">算奖金</button>' : '') + '</div>';
   }
   pickEl.innerHTML = html;
   pickEl.querySelectorAll('.copy').forEach(b => b.onclick = () => copyText(b.dataset.t));
   pickEl.querySelectorAll('.prizebtn').forEach(b => b.onclick = () => {
     const set = lastSets[parseInt(b.dataset.i, 10)];
     if (!set) return;
-    fillCalc(set); runCalc();
+    syncCompoundControls(set); renderPrize(); fillCalc(set); runCalc();
     $('prizeCard').scrollIntoView({behavior:'smooth', block:'start'});
   });
   $('copyall').style.display = 'block';
@@ -210,6 +227,7 @@ function renderStat(){
 // 奖级表：tiers 按 txt 奖金对子顺序排列。fixed 为固定奖、文件金额为 0 时的回落值（null = 浮动奖，无数据时显示“浮动”；
 // 大乐透三～七等固定奖档位会变（vary），不写死，无数据时显示“—”）。
 const PRIZE_TIERS = {
+  kl8: {tiers:[], kl8:true},
   ssq: {tiers:[
     {name:'一等奖', cond:'6红+1蓝', fixed:null},
     {name:'二等奖', cond:'6红', fixed:null},
@@ -298,6 +316,15 @@ function drawBallsHtml(key, d){
   return '<div class="hballs">' + balls + '</div>';
 }
 function prizeTableHtml(draw){
+  if (cur === 'kl8'){
+    const pp = parseInt($('kl8count').value,10);
+    let h = '<table class="ptable"><tr><th>奖级</th><th>中奖条件</th><th>单注奖金</th></tr>';
+    Object.keys(KL8_PRIZES[pp]).map(Number).sort((a,b)=>b-a).forEach(k=>{
+      const amt = KL8_PRIZES[pp][k];
+      h += '<tr><td>选'+CN_NUM[pp]+'中'+CN_NUM[k]+'</td><td>'+(k===0?'全不中':'中'+k+'个')+'</td><td>'+(amt==null?'浮动':fmtMoney(amt))+'</td></tr>';
+    });
+    return h + '</table>';
+  }
   const pz = rowPrizes(draw);
   const cfg = PRIZE_TIERS[cur];
   if (!hasPrizeData(pz, cur)) return '<p class="pnote">该期暂无奖金数据（更早的期只有号码，没有奖金记录）。</p>';
@@ -323,6 +350,7 @@ function prizeTableHtml(draw){
   return h;
 }
 function prizeNotesHtml(draw){
+  if (cur === 'kl8') return '快乐8固定奖按现行奖金表；选十中十为浮动奖。号码比玩法多按复式拆注逐注算奖。';
   const pz = rowPrizes(draw);
   const cfg = PRIZE_TIERS[cur];
   const notes = [];
@@ -333,7 +361,58 @@ function prizeNotesHtml(draw){
   if (cfg.noCounts) notes.push('注数未在数据源中提供，只显示单注奖金。');
   return notes.join('<br>');
 }
+
+function syncCompoundControls(set){
+  if (cur==='ssq'){ $('ssqRed').value=set[0].length; $('ssqBlue').value=set[1].length; }
+  if (cur==='dlt'){ $('dltFront').value=set[0].length; $('dltBack').value=set[1].length; }
+  if (cur==='kl8'){ $('kl8pick').value=set[0].length; }
+}
+function calcCompound(key,set,draw,addon){
+  const pz=rowPrizes(draw), cfg=PRIZE_TIERS[key], ci=compoundInfo(key,set);
+  const counts={};
+  const add=(name,amt,count)=>{ if(count<=0) return; const k=name+'|'+amt; if(!counts[k]) counts[k]={name:name,amount:amt,count:0}; counts[k].count+=count; };
+  if(key==='kl8'){
+    const pp=parseInt($('kl8count').value,10), N=set[0].length;
+    const hit=set[0].filter(n=>draw[2].indexOf(n)>=0).length;
+    for(let k=0;k<=pp;k++){ const c=comb(hit,k)*comb(N-hit,pp-k); if(c>0 && (k in KL8_PRIZES[pp])) add('选'+CN_NUM[pp]+'中'+CN_NUM[k],KL8_PRIZES[pp][k],c); }
+  } else if(key==='ssq'){
+    const R=set[0].length,B=set[1].length,r=set[0].filter(n=>draw[2].indexOf(n)>=0).length,blueIn=set[1].indexOf(draw[3])>=0;
+    for(let rh=0;rh<=6;rh++) for(let bh=0;bh<=1;bh++){
+      const c=comb(r,rh)*comb(R-r,6-rh)*(bh?(blueIn?1:0):(B-(blueIn?1:0)));
+      if(c<=0) continue;
+      let tier=-1;
+      if(rh===6&&bh)tier=0; else if(rh===6)tier=1; else if(rh===5&&bh)tier=2;
+      else if(rh===5||(rh===4&&bh))tier=3; else if(rh===4||(rh===3&&bh))tier=4; else if(bh)tier=5;
+      if(tier>=0) add(cfg.tiers[tier].name,prizeAmount(key,tier,pz[tier]),c);
+    }
+    if(cfg.promo!=null && pz[cfg.promo] && pz[cfg.promo][0]>0 && ci.cost>=20){
+      const six=Object.values(counts).filter(x=>x.name==='六等奖').reduce((a,x)=>a+x.count,0);
+      if(six>0) add(cfg.promoName,5,six);
+    }
+  } else if(key==='dlt'){
+    const F=set[0].length,Bk=set[1].length,f=set[0].filter(n=>draw[2].indexOf(n)>=0).length,b=set[1].filter(n=>draw[3].indexOf(n)>=0).length;
+    for(let fh=0;fh<=5;fh++) for(let bh=0;bh<=2;bh++){
+      const c=comb(f,fh)*comb(F-f,5-fh)*comb(b,bh)*comb(Bk-b,2-bh);
+      if(c<=0) continue;
+      let tier=-1;
+      if(fh===5&&bh===2)tier=0; else if(fh===5&&bh===1)tier=1;
+      else if((fh===5&&bh===0)||(fh===4&&bh===2))tier=2; else if(fh===4&&bh===1)tier=3;
+      else if((fh===4&&bh===0)||(fh===3&&bh===2))tier=4;
+      else if((fh===3&&bh===1)||(fh===2&&bh===2))tier=5;
+      else if((fh===3&&bh===0)||(fh===2&&bh===1)||(fh===1&&bh===2)||(fh===0&&bh===2))tier=6;
+      if(tier>=0){
+        add(cfg.tiers[tier].name,prizeAmount(key,tier,pz[tier]),c);
+        if(addon&&tier<=2){ const ap=pz[cfg.addOnBase+tier]; const base=prizeAmount(key,tier,pz[tier]); const aa=(ap&&ap[1]>0)?ap[1]:(base!=null?Math.floor(base*0.8):null); add(cfg.addOn[tier].name,aa,c); }
+      }
+    }
+  }
+  const lines=Object.values(counts);
+  let total=0,unknown=false;
+  lines.forEach(x=>{ x.subtotal=(x.amount==null?null:x.amount*x.count); if(x.subtotal==null)unknown=true; else total+=x.subtotal; });
+  return {compound:true,label:ci.label,notes:ci.notes,cost:ci.cost,lines:lines,total:total,unknown:unknown};
+}
 function calcPrize(key, set, draw, addon){
+  if (key==='kl8' || (key==='ssq' && (set[0].length>6||set[1].length>1)) || (key==='dlt' && (set[0].length>5||set[1].length>2))) return calcCompound(key,set,draw,addon);
   const pz = rowPrizes(draw);
   if (!hasPrizeData(pz, key)) return {none:true};
   const cfg = PRIZE_TIERS[key];
@@ -397,6 +476,13 @@ function calcPrize(key, set, draw, addon){
   return {tier: tier, name: cfg.tiers[tier].name, amount: amount, addon: addonAmt, total: (amount != null ? amount + addonAmt : null), note: note};
 }
 function calcResultHtml(res, draw){
+  if (res.compound){
+    let h='<b>'+(res.label||'复式')+'</b>：共 '+res.notes+' 注，投注 '+fmtMoney(res.cost)+'（对照 '+draw[0]+' 期）';
+    if(!res.lines.length) return h+'<br>未中奖。';
+    res.lines.forEach(x=>{ h+='<br>'+x.name+' '+x.count+' 注 × '+(x.amount==null?'浮动':fmtMoney(x.amount))+' = '+(x.subtotal==null?'浮动':fmtMoney(x.subtotal)); });
+    h+='<br>合计 <b>'+fmtMoney(res.total)+'</b>'+(res.unknown?'（另有浮动奖未计入）':'');
+    return h;
+  }
   if (res.none) return '<span style="color:#999">该期暂无奖金数据，无法计算。</span>';
   if (res.tier < 0) return '未中奖（对照 ' + draw[0] + ' 期）。';
   let h = '<b>' + res.name + '</b>：' + (res.amount != null ? fmtMoney(res.amount) : '浮动奖（金额见上表）');
@@ -413,34 +499,40 @@ function fillCalc(set){
     k++;
   }));
 }
-function readCalc(){
-  const inputs = document.querySelectorAll('#pzCalc input[type="text"]');
-  const m = META[cur];
-  const set = [];
-  let k = 0;
-  for (let pi = 0; pi < m.pools.length; pi++){
-    const p = m.pools[pi];
-    const arr = [];
-    for (let i = 0; i < p[2]; i++){
-      const el = inputs[k++];
-      if (!el) return null;
-      const v = el.value.trim();
-      if (v === '') return null;
-      const n = parseInt(v, 10);
-      if (!Number.isInteger(n) || n < p[0] || n > p[1]) return null;
+function calcPoolCounts(){
+  const m=META[cur]; const counts=m.pools.map(p=>p[2]);
+  if(cur==='ssq'){ counts[0]=parseInt($('ssqRed').value,10); counts[1]=parseInt($('ssqBlue').value,10); }
+  if(cur==='dlt'){ counts[0]=parseInt($('dltFront').value,10); counts[1]=parseInt($('dltBack').value,10); }
+  if(cur==='kl8'){ counts[0]=Math.max(parseInt($('kl8count').value,10),parseInt($('kl8pick').value,10)); }
+  return counts;
+}
+function readCalcEx(){
+  const inputs=document.querySelectorAll('#pzCalc input[type="text"]');
+  const m=META[cur], counts=calcPoolCounts(), set=[]; let k=0;
+  const names={ssq:['红球','蓝球'],dlt:['前区','后区'],kl8:['号码']}[cur]||m.pools.map((p,i)=>'第'+(i+1)+'区');
+  for(let pi=0;pi<m.pools.length;pi++){
+    const p=m.pools[pi], arr=[];
+    for(let i=0;i<counts[pi];i++){
+      const el=inputs[k++];
+      if(!el||el.value.trim()==='') return {error:names[pi]+'号码不完整：需要 '+counts[pi]+' 个，已输 '+arr.length+' 个。'};
+      const n=Number(el.value.trim());
+      if(!Number.isInteger(n)||n<p[0]||n>p[1]) return {error:names[pi]+'号码「'+el.value.trim()+'」超出范围（'+p[0]+'–'+p[1]+'）。'};
       arr.push(n);
     }
-    if ((cur === 'ssq' || cur === 'dlt' || cur === '7lc') && new Set(arr).size !== arr.length) return null;
+    if(!m.digit && new Set(arr).size!==arr.length) return {error:names[pi]+'号码有重复，请改掉重复号码。'};
     set.push(arr);
   }
-  return set;
+  if(cur==='kl8' && set[0].length<parseInt($('kl8count').value,10)) return {error:'号码个数少于玩法选'+$('kl8count').value+'，请补齐。'};
+  return {set:set};
 }
+function readCalc(){ const r=readCalcEx(); return r.set||null; }
 function runCalc(){
   const draw = prizeDraw();
   const resEl = $('pzResult');
   if (!draw){ resEl.innerHTML = ''; return; }
-  const set = readCalc();
-  if (!set){ resEl.innerHTML = '<span style="color:#e60012">号码不完整、超出范围或有重复，请按格式输入。</span>'; return; }
+  const rr = readCalcEx();
+  if (!rr.set){ resEl.innerHTML = '<span style="color:#e60012">' + rr.error + '</span>'; return; }
+  const set = rr.set;
   const addon = cur === 'dlt' && $('pzAddon') && $('pzAddon').checked;
   resEl.innerHTML = calcResultHtml(calcPrize(cur, set, draw, addon), draw);
 }
@@ -466,9 +558,10 @@ function renderPrize(){
   sel.onchange = () => { pzDrawIdx = parseInt(sel.value, 10); renderPrizeTable(); };
   renderPrizeTable();
   const m = META[cur];
+  const counts = calcPoolCounts();
   let h = '<div class="calcInputs">';
   m.pools.forEach((p, pi) => {
-    for (let i = 0; i < p[2]; i++){
+    for (let i = 0; i < counts[pi]; i++){
       h += '<input type="text" inputmode="numeric" maxlength="' + (p[1] <= 9 ? 1 : 2) + '" placeholder="' + (p[1] <= 9 ? '·' : '··') + '">';
     }
     if (pi === 0 && m.pools.length > 1) h += '<span class="calcPlus">+</span>';
@@ -485,6 +578,8 @@ function switchTab(t){
   document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.t === t));
   $('rule').textContent = META[t].rule;
   $('kl8wrap').style.display = t === 'kl8' ? 'inline' : 'none';
+  $('ssqwrap').style.display = t === 'ssq' ? 'inline' : 'none';
+  $('dltwrap').style.display = t === 'dlt' ? 'inline' : 'none';
   renderHist(); renderStat(); renderPrize(); gen();
 }
 document.querySelectorAll('.tab').forEach(b => b.onclick = () => switchTab(b.dataset.t));
@@ -492,7 +587,11 @@ document.querySelectorAll('#countSeg button').forEach(b => b.onclick = () => {
   document.querySelectorAll('#countSeg button').forEach(x => x.classList.remove('on'));
   b.classList.add('on'); nSets = parseInt(b.dataset.n, 10); gen();
 });
-$('kl8count').onchange = gen;
+function compoundChanged(){ if(cur==='kl8' && parseInt($('kl8pick').value,10)<parseInt($('kl8count').value,10)) $('kl8pick').value=$('kl8count').value; gen(); renderPrize(); }
+$('kl8count').onchange = compoundChanged;
+$('kl8pick').onchange = compoundChanged;
+$('ssqRed').onchange = compoundChanged; $('ssqBlue').onchange = compoundChanged;
+$('dltFront').onchange = compoundChanged; $('dltBack').onchange = compoundChanged;
 $('gen').onclick = gen;
 switchTab('ssq');
 // 每次打开自动更新：浏览器直接拉 data.17500.cn 的 txt（客户端是国内网络，不易被限流）。
